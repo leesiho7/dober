@@ -8,6 +8,9 @@ import com.example.demo.service.exception.ForbiddenException;
 import com.example.demo.service.exception.TooManyAttemptsException;
 import com.example.demo.service.exception.UnauthorizedException;
 import com.example.demo.service.exception.ResourceNotFoundException;
+import com.example.demo.service.exchange.LogSanitizer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -20,6 +23,8 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException ex) {
@@ -53,7 +58,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ExchangeApiException.class)
     public ResponseEntity<ApiErrorResponse> handleExchangeError(ExchangeApiException ex) {
-        return build(HttpStatus.BAD_GATEWAY, ex.getMessage());
+        log.warn("Exchange API error: {}", LogSanitizer.mask(ex.getMessage()));
+        // Exchange-internal messages and request URLs are never returned to the client.
+        return build(HttpStatus.BAD_GATEWAY, "거래소 API 요청에 실패했습니다. API 키, 시크릿, 권한, IP 제한 설정을 확인해 주세요.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

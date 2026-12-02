@@ -1,7 +1,8 @@
 package com.example.demo.service;
 
 import com.example.demo.model.dto.AccountResponse;
-import com.example.demo.model.dto.RegisterAccountRequest;
+import com.example.demo.service.exception.ForbiddenException;
+import com.example.demo.service.exchange.LogSanitizer;
 import com.example.demo.model.dto.SnapshotResponse;
 import com.example.demo.model.entity.BalanceSnapshot;
 import com.example.demo.model.entity.ExchangeAccount;
@@ -58,49 +59,19 @@ public class AccountService {
     private final ExchangeCredentialProvider exchangeCredentialProvider;
     private final LeaderboardService leaderboardService;
 
-    @Transactional
-    public AccountResponse registerAccount(RegisterAccountRequest request) {
-        Season season = request.seasonId() != null
-            ? seasonService.getSeasonEntity(request.seasonId())
-            : seasonService.getActiveSeasonEntity();
-
-        String normalizedHandle = request.traderHandle().trim().toLowerCase(Locale.ROOT);
-        String displayName = (request.displayName() == null || request.displayName().isBlank())
-            ? request.traderHandle().trim()
-            : request.displayName().trim();
-
-        Trader trader = traderRepository.findByHandle(normalizedHandle)
-            .map(existing -> {
-                existing.updateDisplayName(displayName);
-                return existing;
-            })
-            .orElseGet(() -> traderRepository.save(new Trader(normalizedHandle, displayName)));
-
-        String trimmedKey = request.apiKey().trim();
-        String trimmedSecret = request.apiSecret().trim();
-        String trimmedPassphrase = request.apiPassphrase() == null ? null : request.apiPassphrase().trim();
-
-        return linkExchangeAccount(
-            trader,
-            season,
-            request.exchange(),
-            trimmedKey,
-            trimmedSecret,
-            trimmedPassphrase,
-            cryptoService.sha256Hex(trimmedKey),
-            false
-        );
-    }
-
     /**
      * Links the user's own exchange API key. The key is verified with a live balance call and must not
      * allow withdrawals; the equity found at join time becomes the account's initial seed.
      */
     @Transactional
-    public AccountResponse participate(ParticipationRequest request) {
+    public AccountResponse participate(ParticipationRequest request, String viewToken) {
         String normalizedUserId = request.userId().trim().toLowerCase(Locale.ROOT);
         Trader trader = traderRepository.findByHandle(normalizedUserId)
             .orElseThrow(() -> new ResourceNotFoundException("User not found: " + normalizedUserId));
+        // Only the owner (holder of the private view token) may link an exchange key to this user id.
+        if (!trader.matchesViewToken(viewToken)) {
+            throw new ForbiddenException("본인 확인이 필요합니다. 가입한 브라우저에서 참여하거나 '이 기기에서 보기'로 먼저 확인해 주세요.");
+        }
 
         Season season = seasonService.getActiveSeasonEntity();
         if (!season.isActive()) {
@@ -204,7 +175,7 @@ public class AccountService {
             ExchangeAccountSnapshot snapshot = client.fetchAccountSnapshot(credentials);
             account.applySnapshot(snapshot.totalEquityUsdt(), snapshot.fetchedAt());
         } catch (ExchangeApiException ex) {
-            account.markSyncError(ex.getMessage());
+            account.markSyncError("거래소 API 오류로 동기화에 실패했습니다.");
             return AccountResponse.from(account);
         }
 
@@ -237,7 +208,7 @@ public class AccountService {
             BigDecimal delta = client.fetchTradeVolumeUsd(credentials, from, to);
             account.addVolume(delta, to);
         } catch (ExchangeApiException ex) {
-            log.warn("Volume sync failed for account {}: {}", account.getId(), ex.getMessage());
+            log.warn("Volume sync failed for account {}: {}", account.getId(), LogSanitizer.mask(ex.getMessage()));
         }
     }
 
@@ -265,7 +236,7 @@ public class AccountService {
                 .toList();
             account.recordClosedPnls(pnls, to);
         } catch (ExchangeApiException ex) {
-            log.warn("Closed-trade sync failed for account {}: {}", account.getId(), ex.getMessage());
+            log.warn("Closed-trade sync failed for account {}: {}", account.getId(), LogSanitizer.mask(ex.getMessage()));
         }
     }
 

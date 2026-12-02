@@ -48,7 +48,7 @@ class ParticipationControllerTest {
 
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("participant", "BINANCE", "user-key-12345678", null)))
+                .header("X-View-Token", tokenOf("participant")).content(participation("participant", "BINANCE", "user-key-12345678", null)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.traderHandle").value("participant"))
             .andExpect(jsonPath("$.initialSeedUsdt").value(52.0))
@@ -69,7 +69,7 @@ class ParticipationControllerTest {
 
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("withdrawer", "BYBIT", "withdraw-key-12345678", null)))
+                .header("X-View-Token", tokenOf("withdrawer")).content(participation("withdrawer", "BYBIT", "withdraw-key-12345678", null)))
             .andExpect(status().isBadRequest());
     }
 
@@ -84,7 +84,7 @@ class ParticipationControllerTest {
 
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("whale", "BINANCE", "whale-key-12345678", null)))
+                .header("X-View-Token", tokenOf("whale")).content(participation("whale", "BINANCE", "whale-key-12345678", null)))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("총 자산이 $45~$300인 계좌만 등록할 수 있습니다.")));
 
@@ -93,7 +93,7 @@ class ParticipationControllerTest {
         createUser("minnow");
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("minnow", "BINANCE", "minnow-key-12345678", null)))
+                .header("X-View-Token", tokenOf("minnow")).content(participation("minnow", "BINANCE", "minnow-key-12345678", null)))
             .andExpect(status().isBadRequest());
     }
 
@@ -108,7 +108,7 @@ class ParticipationControllerTest {
 
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("bigmain", "BYBIT", "main-key-12345678", null)))
+                .header("X-View-Token", tokenOf("bigmain")).content(participation("bigmain", "BYBIT", "main-key-12345678", null)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.initialSeedUsdt").value(300.0));
     }
@@ -124,7 +124,7 @@ class ParticipationControllerTest {
 
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("feepayer", "BYBIT", "fee-key-12345678", null)))
+                .header("X-View-Token", tokenOf("feepayer")).content(participation("feepayer", "BYBIT", "fee-key-12345678", null)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.initialSeedUsdt").value(49.1))
             .andExpect(jsonPath("$.roiPercent").value(0.0));
@@ -141,7 +141,7 @@ class ParticipationControllerTest {
         createUser("rwtrader");
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("rwtrader", "BYBIT", "rw-key-12345678", null)))
+                .header("X-View-Token", tokenOf("rwtrader")).content(participation("rwtrader", "BYBIT", "rw-key-12345678", null)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.canTrade").value(true));
 
@@ -149,9 +149,43 @@ class ParticipationControllerTest {
         createUser("rotrader");
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("rotrader", "BYBIT", "ro-key-12345678", null)))
+                .header("X-View-Token", tokenOf("rotrader")).content(participation("rotrader", "BYBIT", "ro-key-12345678", null)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.canTrade").value(false));
+    }
+
+    @Test
+    void participationRequiresTheOwnersViewToken() throws Exception {
+        ExchangeClient mockClient = mock(ExchangeClient.class);
+        when(exchangeClientRegistry.getClient(any())).thenReturn(mockClient);
+        when(mockClient.fetchAccountSnapshot(any()))
+            .thenReturn(new ExchangeAccountSnapshot(new BigDecimal("50.00"), Instant.now()));
+
+        createUser("victim");
+        createUser("attacker");
+
+        // no token, a made-up token, and another user's token must all be rejected
+        mockMvc.perform(post("/api/v1/participations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(participation("victim", "BYBIT", "squat-key-12345678", null)))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/participations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-View-Token", "made-up")
+                .content(participation("victim", "BYBIT", "squat-key-12345678", null)))
+            .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/participations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-View-Token", tokenOf("attacker"))
+                .content(participation("victim", "BYBIT", "squat-key-12345678", null)))
+            .andExpect(status().isForbidden());
+
+        // the owner still can
+        mockMvc.perform(post("/api/v1/participations")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-View-Token", tokenOf("victim"))
+                .content(participation("victim", "BYBIT", "owner-key-12345678", null)))
+            .andExpect(status().isOk());
     }
 
     @Test
@@ -160,20 +194,32 @@ class ParticipationControllerTest {
 
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(participation("okxer", "OKX", "okx-key-12345678", null)))
+                .header("X-View-Token", tokenOf("okxer")).content(participation("okxer", "OKX", "okx-key-12345678", null)))
             .andExpect(status().isBadRequest());
     }
 
+    private final java.util.Map<String, String> tokens = new java.util.HashMap<>();
+
+    private String tokenOf(String userId) {
+        return tokens.get(userId);
+    }
+
     private void createUser(String userId) throws Exception {
-        mockMvc.perform(post("/api/v1/users")
+        String body = mockMvc.perform(post("/api/v1/users")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {
                       "userId": "%s",
-                      "password": "pw1234"
+                      "password": "pw123456"
                     }
                     """.formatted(userId)))
-            .andExpect(status().isCreated());
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\"viewToken\":\"([^\"]+)\"").matcher(body);
+        if (!matcher.find()) {
+            throw new IllegalStateException("viewToken missing in " + body);
+        }
+        tokens.put(userId, matcher.group(1));
     }
 
     private String participation(String userId, String exchange, String apiKey, String passphrase) {

@@ -21,7 +21,9 @@
 | `DB_USERNAME` | `${{MySQL.MYSQLUSER}}` | O |
 | `DB_PASSWORD` | `${{MySQL.MYSQLPASSWORD}}` | O |
 | `AES_SECRET_KEY` | 32자 이상 랜덤 문자열 (`openssl rand -base64 48`). 한 번 정하면 바꾸지 마세요. 바꾸면 저장된 API 키를 복호화할 수 없습니다. | O |
-| `CORS_ALLOWED_ORIGINS` | Vercel 도메인 (예: `https://project-vx8f.vercel.app`) | 권장 |
+| `CORS_ALLOWED_ORIGINS` | 비워 두거나 실제 Vercel 도메인 하나 (예: `https://project-fflc.vercel.app`). 프론트가 서버 프록시로 호출하므로 보통 비워도 됩니다. `*.vercel.app` 같은 와일드카드는 쓰지 마세요. | 선택 |
+| `ADMIN_SECRET_KEY` | 랜덤 문자열 (`openssl rand -base64 32`). 시즌 생성·`/api/v1/accounts/**` 관리자 API를 `X-Admin-Secret` 헤더로만 열어 줍니다. 비워 두면 관리자 API는 전부 닫힙니다. | 권장 |
+| `PROXY_SHARED_SECRET` | 랜덤 문자열. **Vercel의 같은 이름 변수와 값이 같아야 합니다.** 프록시가 실제 방문자 IP를 넘겨 IP별 레이트리밋이 동작하게 합니다. 없으면 모든 방문자가 Vercel IP 하나로 묶여 제한이 함께 걸립니다. | 권장 |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Redis 서비스를 추가했을 때만 (`${{Redis.REDISHOST}}` 등) | 선택 |
 | `SYNC_FIXED_DELAY_MS` | `60000` (1분) | 선택 |
 

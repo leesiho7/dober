@@ -17,6 +17,9 @@ public class AppProperties {
     private SeasonDefaults season = new SeasonDefaults();
     private Sync sync = new Sync();
     private Exchange exchange = new Exchange();
+    private Admin admin = new Admin();
+    private Proxy proxy = new Proxy();
+    private RateLimit rateLimit = new RateLimit();
 
     @Getter
     @Setter
@@ -28,7 +31,34 @@ public class AppProperties {
     @Getter
     @Setter
     public static class Cors {
-        private List<String> allowedOrigins = List.of("http://localhost:3000", "https://*.vercel.app");
+        /** Exact origins (or patterns) from CORS_ALLOWED_ORIGINS; empty = no cross-origin browser access at all. */
+        private List<String> allowedOrigins = List.of();
+    }
+
+    @Getter
+    @Setter
+    public static class Admin {
+        /** Value of the X-Admin-Secret header that unlocks admin endpoints; blank = admin endpoints are disabled. */
+        private String secretKey = "";
+    }
+
+    @Getter
+    @Setter
+    public static class Proxy {
+        /**
+         * Secret shared with the Next.js proxy routes (PROXY_SHARED_SECRET). Only requests carrying it may supply
+         * the real visitor IP in X-Client-IP; without it the backend sees only the proxy's IP.
+         */
+        private String sharedSecret = "";
+    }
+
+    @Getter
+    @Setter
+    public static class RateLimit {
+        private int windowSeconds = 600;
+        private int signupMax = 20;
+        private int loginMax = 20;
+        private int participateMax = 10;
     }
 
     @Getter

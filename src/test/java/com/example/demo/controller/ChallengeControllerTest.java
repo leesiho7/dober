@@ -45,10 +45,14 @@ class ChallengeControllerTest {
 
     @Test
     void boardGrowsFromSignupToLinkedAccount() throws Exception {
-        mockMvc.perform(post("/api/v1/users")
+        String signup = mockMvc.perform(post("/api/v1/users")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"userId\": \"boarduser\", \"password\": \"pw1234\"}"))
-            .andExpect(status().isCreated());
+                .content("{\"userId\": \"boarduser\", \"password\": \"pw123456\"}"))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        java.util.regex.Matcher tokenMatcher = java.util.regex.Pattern.compile("\"viewToken\":\"([^\"]+)\"").matcher(signup);
+        tokenMatcher.find();
+        String token = tokenMatcher.group(1);
 
         mockMvc.perform(get("/api/v1/challenge/board/boarduser"))
             .andExpect(status().isOk())
@@ -65,6 +69,7 @@ class ChallengeControllerTest {
         when(client.verifyKeyPermissions(any())).thenReturn(new KeyPermissions(false));
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-View-Token", token)
                 .content("{\"userId\": \"boarduser\", \"exchange\": \"BYBIT\", \"apiKey\": \"board-key-12345678\","
                     + " \"apiSecret\": \"board-secret-12345678\", \"apiPassphrase\": null}"))
             .andExpect(status().isOk());

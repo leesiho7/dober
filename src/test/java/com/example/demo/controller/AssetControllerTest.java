@@ -44,7 +44,7 @@ class AssetControllerTest {
     private String signUp(String userId) throws Exception {
         String body = mockMvc.perform(post("/api/v1/users")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"userId\": \"" + userId + "\", \"password\": \"pw1234\"}"))
+                .content("{\"userId\": \"" + userId + "\", \"password\": \"pw123456\"}"))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.viewToken").isNotEmpty())
             .andReturn().getResponse().getContentAsString();
@@ -74,6 +74,7 @@ class AssetControllerTest {
             new BigDecimal("35")));
         mockMvc.perform(post("/api/v1/participations")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-View-Token", token)
                 .content("{\"userId\": \"assetowner\", \"exchange\": \"BYBIT\", \"apiKey\": \"asset-key-12345678\","
                     + " \"apiSecret\": \"asset-secret-12345678\", \"apiPassphrase\": null}"))
             .andExpect(status().isOk());
@@ -117,7 +118,7 @@ class AssetControllerTest {
         String firstToken = signUp("deviceuser");
 
         String body = mockMvc.perform(post("/api/v1/users/login")
-                .contentType(MediaType.APPLICATION_JSON).content(login("DeviceUser", "pw1234")))
+                .contentType(MediaType.APPLICATION_JSON).content(login("DeviceUser", "pw123456")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.userId").value("deviceuser"))
             .andReturn().getResponse().getContentAsString();
@@ -137,7 +138,7 @@ class AssetControllerTest {
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.viewToken").doesNotExist());
         mockMvc.perform(post("/api/v1/users/login")
-                .contentType(MediaType.APPLICATION_JSON).content(login("ghostuser", "pw1234")))
+                .contentType(MediaType.APPLICATION_JSON).content(login("ghostuser", "pw123456")))
             .andExpect(status().isUnauthorized());
     }
 
@@ -150,7 +151,7 @@ class AssetControllerTest {
                 .andExpect(status().isUnauthorized());
         }
         mockMvc.perform(post("/api/v1/users/login")
-                .contentType(MediaType.APPLICATION_JSON).content(login("lockeduser", "pw1234")))
+                .contentType(MediaType.APPLICATION_JSON).content(login("lockeduser", "pw123456")))
             .andExpect(status().isTooManyRequests());
     }
 
