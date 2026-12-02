@@ -3,6 +3,8 @@ package com.example.demo.service;
 import com.example.demo.model.dto.ChallengeBoardResponse;
 import com.example.demo.model.dto.ChallengeBoardResponse.CompletedCell;
 import com.example.demo.model.entity.ExchangeAccount;
+import com.example.demo.model.entity.MinTakeProfitPolicy;
+import com.example.demo.model.entity.QuestTable;
 import com.example.demo.model.entity.Trader;
 import com.example.demo.repository.ExchangeAccountRepository;
 import com.example.demo.repository.TraderRepository;
@@ -18,21 +20,15 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Builds the 391-cell quest board straight from stored account counters (no separate progress table, so the
- * board can never drift from the ranking data):
- * <ol>
- *   <li>cell 1: signed up</li>
- *   <li>cell 2: exchange API key linked</li>
- *   <li>cell 3: first counted trade</li>
- *   <li>cells 4..391: the k-th take-profit that reached the account's minimum take-profit</li>
- * </ol>
+ * Builds the 391-cell 1불 챌린지 board. Each cell is a profit target from {@link QuestTable}, raised to the
+ * account's starting-seed tier ($1 / $2 / $3 minimum), and cells are cleared in order by single closed trades
+ * whose realized PnL reaches the next target. Progress is kept on the account ({@code questCellsDone}).
  */
 @Service
 @RequiredArgsConstructor
 public class ChallengeBoardService {
 
-    public static final int TOTAL_CELLS = 391;
-    private static final int ONBOARDING_CELLS = 3;
+    public static final int TOTAL_CELLS = QuestTable.TOTAL_CELLS;
 
     private final TraderRepository traderRepository;
     private final ExchangeAccountRepository exchangeAccountRepository;
@@ -50,31 +46,36 @@ public class ChallengeBoardService {
     }
 
     static ChallengeBoardResponse build(Trader trader, ExchangeAccount account) {
-        List<CompletedCell> completed = new ArrayList<>();
-        completed.add(new CompletedCell(1, "회원가입 완료", trader.getCreatedAt()));
+        BigDecimal floor = account == null
+            ? MinTakeProfitPolicy.forSeed(BigDecimal.ZERO)
+            : MinTakeProfitPolicy.forSeed(account.getInitialSeedUsdt());
+        int done = account == null ? 0 : Math.min(account.getQuestCellsDone(), TOTAL_CELLS);
 
-        if (account != null) {
-            completed.add(new CompletedCell(2, "거래소 API 키 연동 완료", account.getCreatedAt()));
-            if (account.getTradeCount() >= 1) {
-                completed.add(new CompletedCell(3, "첫 거래 청산 집계", null));
-            }
-            int wins = Math.min(account.getWinCount(), TOTAL_CELLS - ONBOARDING_CELLS);
-            String threshold = "$" + account.getMinTakeProfitUsd().setScale(2, RoundingMode.HALF_UP).toPlainString();
-            // Wins imply at least one counted trade, so the completed cells stay a contiguous prefix.
-            for (int k = 1; k <= wins; k++) {
-                completed.add(new CompletedCell(ONBOARDING_CELLS + k, "최소 익절 " + k + "회 달성 (" + threshold + " 이상)", null));
+        List<BigDecimal> targets = new ArrayList<>(TOTAL_CELLS);
+        List<CompletedCell> completed = new ArrayList<>(done);
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal cleared = BigDecimal.ZERO;
+        for (int cell = 1; cell <= TOTAL_CELLS; cell++) {
+            BigDecimal target = QuestTable.targetFor(cell, floor);
+            targets.add(target);
+            total = total.add(target);
+            if (cell <= done) {
+                cleared = cleared.add(target);
+                completed.add(new CompletedCell(cell, "목표 $" + target.toPlainString() + " 달성", target, null));
             }
         }
 
-        double rate = BigDecimal.valueOf(completed.size() * 100.0 / TOTAL_CELLS)
-            .setScale(2, RoundingMode.HALF_UP).doubleValue();
+        double rate = BigDecimal.valueOf(done * 100.0 / TOTAL_CELLS).setScale(2, RoundingMode.HALF_UP).doubleValue();
         return new ChallengeBoardResponse(
             trader.getHandle(),
             trader.getDisplayName(),
             TOTAL_CELLS,
-            completed.size(),
+            done,
             rate,
-            account == null ? null : account.getMinTakeProfitUsd(),
+            account == null ? null : floor,
+            targets,
+            total,
+            cleared,
             completed
         );
     }

@@ -54,8 +54,9 @@ class ChallengeControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.userId").value("boarduser"))
             .andExpect(jsonPath("$.totalCells").value(391))
-            .andExpect(jsonPath("$.completedCount").value(1))
-            .andExpect(jsonPath("$.completedCells[0].cell").value(1));
+            .andExpect(jsonPath("$.completedCount").value(0))
+            .andExpect(jsonPath("$.targets.length()").value(391))
+            .andExpect(jsonPath("$.tierFloorUsd").doesNotExist());
 
         ExchangeClient client = mock(ExchangeClient.class);
         when(exchangeClientRegistry.getClient(any())).thenReturn(client);
@@ -70,8 +71,8 @@ class ChallengeControllerTest {
 
         mockMvc.perform(get("/api/v1/challenge/board/boarduser"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.completedCount").value(2))
-            .andExpect(jsonPath("$.completedCells[1].cell").value(2))
-            .andExpect(jsonPath("$.minTakeProfitUsd").value(1.0));
+            .andExpect(jsonPath("$.completedCount").value(0))
+            .andExpect(jsonPath("$.tierFloorUsd").value(1.0))
+            .andExpect(jsonPath("$.targets.length()").value(391));
     }
 }

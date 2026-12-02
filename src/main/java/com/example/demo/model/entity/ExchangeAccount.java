@@ -103,6 +103,10 @@ public class ExchangeAccount {
     @Column(nullable = false, columnDefinition = "integer default 0")
     private int winCount = 0;
 
+    /** 1불 챌린지 cells cleared so far (cells fill in order; see {@link QuestTable}). */
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int questCellsDone = 0;
+
     /** Upper bound (inclusive) of the closed-PnL history already counted; null = not synced yet. */
     private Instant tradeSyncedAt;
 
@@ -200,7 +204,14 @@ public class ExchangeAccount {
      * PnLs must be ordered oldest first; the minimum is raised after the batch from the current equity.
      */
     public void recordClosedPnls(java.util.List<BigDecimal> closedPnls, Instant syncedUntil) {
+        // The quest floor is fixed by the starting-seed tier (not the ratchet), so each seed has its own board.
+        BigDecimal questFloor = MinTakeProfitPolicy.forSeed(initialSeedUsdt);
         for (BigDecimal pnl : closedPnls) {
+            // One trade clears at most one cell: the next cell, if the realized profit reaches its target.
+            if (questCellsDone < QuestTable.TOTAL_CELLS
+                && pnl.compareTo(QuestTable.targetFor(questCellsDone + 1, questFloor)) >= 0) {
+                questCellsDone++;
+            }
             if (pnl.compareTo(minTakeProfitUsd) >= 0) {
                 winCount++;
                 tradeCount++;
