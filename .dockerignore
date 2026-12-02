@@ -1,0 +1,19 @@
+# Keep secrets, local config and heavy folders out of the Docker build context (and out of the image).
+.git
+.gitignore
+target/
+frontend/
+node_modules/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+src/main/resources/application-local*.properties
+*.log
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath

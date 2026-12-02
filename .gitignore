@@ -1,0 +1,64 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Frontend lives in its own repository (leesiho7/project, deployed on Vercel) ###
+/frontend/
+
+### Secrets and local config (never commit credentials, API keys or exchange secrets) ###
+.env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+application-local*.properties
+application-secret*.properties
+application-*-local.properties
+src/main/resources/application-local*.yml
+
+### Logs, local databases, test output ###
+*.log
+logs/
+*.mv.db
+*.trace.db
+*.lock.db
+/surefire-reports/
+hs_err_pid*
+
+### OS ###
+.DS_Store
+Thumbs.db
+desktop.ini
