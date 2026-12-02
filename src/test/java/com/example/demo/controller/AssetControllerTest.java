@@ -100,6 +100,60 @@ class AssetControllerTest {
             .andExpect(status().isNotFound());
     }
 
+    private static String login(String userId, String password) {
+        return "{\"userId\": \"" + userId + "\", \"password\": \"" + password + "\"}";
+    }
+
+    private String tokenFrom(String body) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("\"viewToken\":\"([^\"]+)\"").matcher(body);
+        if (!matcher.find()) {
+            throw new IllegalStateException("viewToken missing in " + body);
+        }
+        return matcher.group(1);
+    }
+
+    @Test
+    void loginOnANewDeviceIssuesAFreshTokenAndInvalidatesTheOldOne() throws Exception {
+        String firstToken = signUp("deviceuser");
+
+        String body = mockMvc.perform(post("/api/v1/users/login")
+                .contentType(MediaType.APPLICATION_JSON).content(login("DeviceUser", "pw1234")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value("deviceuser"))
+            .andReturn().getResponse().getContentAsString();
+        String secondToken = tokenFrom(body);
+
+        org.assertj.core.api.Assertions.assertThat(secondToken).isNotEqualTo(firstToken);
+        // single active token: the first device is locked out, the new one passes the token check (no account yet -> 404)
+        mockMvc.perform(get("/api/v1/assets/deviceuser").header("X-View-Token", firstToken)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/assets/deviceuser").header("X-View-Token", secondToken)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void wrongPasswordAndUnknownUserGetTheSameUnauthorized() throws Exception {
+        signUp("wrongpwuser");
+        mockMvc.perform(post("/api/v1/users/login")
+                .contentType(MediaType.APPLICATION_JSON).content(login("wrongpwuser", "nope")))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.viewToken").doesNotExist());
+        mockMvc.perform(post("/api/v1/users/login")
+                .contentType(MediaType.APPLICATION_JSON).content(login("ghostuser", "pw1234")))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void fiveWrongPasswordsLockTheUserEvenForTheCorrectPassword() throws Exception {
+        signUp("lockeduser");
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/v1/users/login")
+                    .contentType(MediaType.APPLICATION_JSON).content(login("lockeduser", "bad" + i)))
+                .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/v1/users/login")
+                .contentType(MediaType.APPLICATION_JSON).content(login("lockeduser", "pw1234")))
+            .andExpect(status().isTooManyRequests());
+    }
+
     @Test
     void tokenIsNeverReturnedAgainAfterSignup() throws Exception {
         signUp("tokenonce");

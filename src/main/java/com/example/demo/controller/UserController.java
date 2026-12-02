@@ -1,5 +1,6 @@
 package com.example.demo.controller;
 
+import com.example.demo.model.dto.LoginRequest;
 import com.example.demo.model.dto.RegisterUserRequest;
 import com.example.demo.model.dto.UserResponse;
 import com.example.demo.service.UserService;
@@ -18,6 +19,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class UserController {
 
     private final UserService userService;
+
+    /** "View on this device": password check that issues a fresh view token (the old token is invalidated). */
+    @PostMapping("/login")
+    public UserResponse login(@Valid @RequestBody LoginRequest request) {
+        return userService.login(request);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

@@ -5,6 +5,8 @@ import com.example.demo.service.exception.BusinessRuleException;
 import com.example.demo.service.exception.DuplicateResourceException;
 import com.example.demo.service.exception.ExchangeApiException;
 import com.example.demo.service.exception.ForbiddenException;
+import com.example.demo.service.exception.TooManyAttemptsException;
+import com.example.demo.service.exception.UnauthorizedException;
 import com.example.demo.service.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +24,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnauthorized(UnauthorizedException ex) {
+        return build(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(TooManyAttemptsException.class)
+    public ResponseEntity<ApiErrorResponse> handleTooManyAttempts(TooManyAttemptsException ex) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
     }
 
     @ExceptionHandler(ForbiddenException.class)
