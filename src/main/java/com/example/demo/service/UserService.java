@@ -24,9 +24,9 @@ public class UserService {
         if (traderRepository.findByHandle(normalizedUserId).isPresent()) {
             throw new DuplicateResourceException("User id is already registered: " + normalizedUserId);
         }
-        Trader trader = traderRepository.save(
-            new Trader(normalizedUserId, normalizedUserId, passwordHasher.hash(request.password()))
-        );
-        return UserResponse.from(trader);
+        Trader trader = new Trader(normalizedUserId, normalizedUserId, passwordHasher.hash(request.password()));
+        String viewToken = trader.issueViewToken();
+        trader = traderRepository.save(trader);
+        return UserResponse.created(trader, viewToken);
     }
 }

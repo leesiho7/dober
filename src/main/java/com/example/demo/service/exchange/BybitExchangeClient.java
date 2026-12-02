@@ -88,6 +88,49 @@ public class BybitExchangeClient implements ExchangeClient {
         }
     }
 
+    /** Unified wallet coins (USD value as reported by Bybit) plus open USDT-linear positions. */
+    @Override
+    public AssetOverview fetchAssetOverview(ExchangeCredentials credentials) {
+        Map<String, Object> wallet = signedGet("/v5/account/wallet-balance", "accountType=UNIFIED", credentials);
+        List<Map<String, Object>> accounts = ExchangeResponseSupport.asMapList(wallet.get("list"), "Bybit list");
+        List<AssetHolding> holdings = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        if (!accounts.isEmpty()) {
+            Map<String, Object> account = accounts.get(0);
+            Object equityRaw = account.get("totalEquity") != null ? account.get("totalEquity") : account.get("totalWalletBalance");
+            total = ExchangeResponseSupport.parseDecimal(equityRaw, "totalEquity");
+            if (account.get("coin") != null) {
+                for (Map<String, Object> coin : ExchangeResponseSupport.asMapList(account.get("coin"), "Bybit coin")) {
+                    BigDecimal amount = ExchangeResponseSupport.parseDecimal(coin.get("walletBalance"), "walletBalance");
+                    if (amount.signum() > 0) {
+                        holdings.add(new AssetHolding(String.valueOf(coin.get("coin")), amount,
+                            ExchangeResponseSupport.parseDecimal(coin.get("usdValue"), "usdValue")));
+                    }
+                }
+            }
+        }
+
+        Map<String, Object> positionResult = signedGet(
+            "/v5/position/list", "category=linear&settleCoin=USDT&limit=200", credentials);
+        List<OpenPosition> positions = new ArrayList<>();
+        for (Map<String, Object> row : ExchangeResponseSupport.asMapList(positionResult.get("list"), "Bybit positions")) {
+            BigDecimal size = ExchangeResponseSupport.parseDecimal(row.get("size"), "size");
+            if (size.signum() == 0) {
+                continue;
+            }
+            positions.add(new OpenPosition(
+                String.valueOf(row.get("symbol")),
+                "Sell".equalsIgnoreCase(String.valueOf(row.get("side"))) ? "SHORT" : "LONG",
+                ExchangeResponseSupport.parseDecimal(row.get("leverage"), "leverage"),
+                size,
+                ExchangeResponseSupport.parseDecimal(row.get("avgPrice"), "avgPrice"),
+                ExchangeResponseSupport.parseDecimal(row.get("markPrice"), "markPrice"),
+                ExchangeResponseSupport.parseDecimal(row.get("liqPrice"), "liqPrice"),
+                ExchangeResponseSupport.parseDecimal(row.get("unrealisedPnl"), "unrealisedPnl")));
+        }
+        return ExchangeResponseSupport.overview(holdings, positions, total);
+    }
+
     @Override
     public KeyPermissions verifyKeyPermissions(ExchangeCredentials credentials) {
         Map<String, Object> result = signedGet("/v5/user/query-api", "", credentials);

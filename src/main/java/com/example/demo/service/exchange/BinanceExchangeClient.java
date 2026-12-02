@@ -82,6 +82,72 @@ public class BinanceExchangeClient implements ExchangeClient {
         }
     }
 
+    private static final Set<String> USD_STABLE = Set.of("USDT", "USDC", "BUSD", "FDUSD", "USD");
+
+    /**
+     * Futures wallet balances and open positions. Non-stable assets are valued with the public USDT
+     * ticker (unknown assets count as 0); the total adds the unrealized PnL of the wallet.
+     */
+    @Override
+    public AssetOverview fetchAssetOverview(ExchangeCredentials credentials) {
+        List<Map<String, Object>> balances = signedGet(futuresBaseUrl, "/fapi/v2/balance", "", credentials, LIST_TYPE);
+        if (balances == null) {
+            throw new ExchangeApiException("Empty response from Binance");
+        }
+        Map<String, BigDecimal> prices = fetchUsdtPrices();
+        List<AssetHolding> holdings = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map<String, Object> entry : balances) {
+            String asset = String.valueOf(entry.get("asset"));
+            BigDecimal amount = ExchangeResponseSupport.parseDecimal(entry.get("balance"), "balance");
+            total = total.add(ExchangeResponseSupport.parseDecimal(entry.get("crossUnPnl"), "crossUnPnl"));
+            if (amount.signum() <= 0) {
+                continue;
+            }
+            BigDecimal price = USD_STABLE.contains(asset) ? BigDecimal.ONE : prices.getOrDefault(asset, BigDecimal.ZERO);
+            BigDecimal usdValue = amount.multiply(price);
+            total = total.add(usdValue);
+            holdings.add(new AssetHolding(asset, amount, usdValue));
+        }
+
+        List<Map<String, Object>> risks = signedGet(futuresBaseUrl, "/fapi/v2/positionRisk", "", credentials, LIST_TYPE);
+        List<OpenPosition> positions = new ArrayList<>();
+        for (Map<String, Object> row : risks == null ? List.<Map<String, Object>>of() : risks) {
+            BigDecimal amount = ExchangeResponseSupport.parseDecimal(row.get("positionAmt"), "positionAmt");
+            if (amount.signum() == 0) {
+                continue;
+            }
+            positions.add(new OpenPosition(
+                String.valueOf(row.get("symbol")),
+                amount.signum() < 0 ? "SHORT" : "LONG",
+                ExchangeResponseSupport.parseDecimal(row.get("leverage"), "leverage"),
+                amount.abs(),
+                ExchangeResponseSupport.parseDecimal(row.get("entryPrice"), "entryPrice"),
+                ExchangeResponseSupport.parseDecimal(row.get("markPrice"), "markPrice"),
+                ExchangeResponseSupport.parseDecimal(row.get("liquidationPrice"), "liquidationPrice"),
+                ExchangeResponseSupport.parseDecimal(row.get("unRealizedProfit"), "unRealizedProfit")));
+        }
+        return ExchangeResponseSupport.overview(holdings, positions, total);
+    }
+
+    /** Public ticker prices keyed by base asset (only *USDT symbols); failures just mean unpriced assets. */
+    private Map<String, BigDecimal> fetchUsdtPrices() {
+        Map<String, BigDecimal> prices = new java.util.HashMap<>();
+        try {
+            List<Map<String, Object>> tickers = restClient.get().uri("/fapi/v1/ticker/price").retrieve().body(LIST_TYPE);
+            for (Map<String, Object> ticker : tickers == null ? List.<Map<String, Object>>of() : tickers) {
+                String symbol = String.valueOf(ticker.get("symbol"));
+                if (symbol.endsWith("USDT")) {
+                    prices.put(symbol.substring(0, symbol.length() - 4),
+                        ExchangeResponseSupport.parseDecimal(ticker.get("price"), "price"));
+                }
+            }
+        } catch (RestClientException ex) {
+            // valuation falls back to stablecoins only
+        }
+        return prices;
+    }
+
     @Override
     public KeyPermissions verifyKeyPermissions(ExchangeCredentials credentials) {
         Map<String, Object> restrictions = signedGet(

@@ -43,6 +43,23 @@ public interface ExchangeClient {
     record ClosedTrade(BigDecimal pnl, long closedAtMillis) {
     }
 
+    /**
+     * Live read-only snapshot for the owner's asset view: coin balances (with USD value), open derivative
+     * positions and the total account value in USD. Nothing returned here is persisted.
+     */
+    AssetOverview fetchAssetOverview(ExchangeCredentials credentials);
+
+    record AssetHolding(String symbol, BigDecimal amount, BigDecimal usdValue) {
+    }
+
+    /** {@code side} is LONG or SHORT; prices are in quote currency, size in contracts/coins as the exchange reports. */
+    record OpenPosition(String symbol, String side, BigDecimal leverage, BigDecimal size, BigDecimal entryPrice,
+                        BigDecimal markPrice, BigDecimal liquidationPrice, BigDecimal unrealizedPnl) {
+    }
+
+    record AssetOverview(List<AssetHolding> holdings, List<OpenPosition> positions, BigDecimal totalUsd) {
+    }
+
     record ExchangeCredentials(String apiKey, String apiSecret, String apiPassphrase) {
         @Override
         public String toString() {

@@ -4,6 +4,7 @@ import com.example.demo.model.dto.ApiErrorResponse;
 import com.example.demo.service.exception.BusinessRuleException;
 import com.example.demo.service.exception.DuplicateResourceException;
 import com.example.demo.service.exception.ExchangeApiException;
+import com.example.demo.service.exception.ForbiddenException;
 import com.example.demo.service.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiErrorResponse> handleForbidden(ForbiddenException ex) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     @ExceptionHandler(DuplicateResourceException.class)

@@ -92,6 +92,49 @@ public class OkxExchangeClient implements ExchangeClient {
         }
     }
 
+    /** Trading-account coin balances (eqUsd) plus open positions from /account/positions. */
+    @Override
+    public AssetOverview fetchAssetOverview(ExchangeCredentials credentials) {
+        List<Map<String, Object>> balances = signedGet(BALANCE_PATH, "", credentials);
+        List<AssetHolding> holdings = new ArrayList<>();
+        BigDecimal total = BigDecimal.ZERO;
+        if (!balances.isEmpty()) {
+            Map<String, Object> account = balances.get(0);
+            total = ExchangeResponseSupport.parseDecimal(account.get("totalEq"), "totalEq");
+            if (account.get("details") != null) {
+                for (Map<String, Object> detail : ExchangeResponseSupport.asMapList(account.get("details"), "OKX details")) {
+                    Object cash = detail.get("cashBal") != null ? detail.get("cashBal") : detail.get("eq");
+                    BigDecimal amount = ExchangeResponseSupport.parseDecimal(cash, "cashBal");
+                    if (amount.signum() > 0) {
+                        holdings.add(new AssetHolding(String.valueOf(detail.get("ccy")), amount,
+                            ExchangeResponseSupport.parseDecimal(detail.get("eqUsd"), "eqUsd")));
+                    }
+                }
+            }
+        }
+
+        List<OpenPosition> positions = new ArrayList<>();
+        for (Map<String, Object> row : signedGet("/api/v5/account/positions", "", credentials)) {
+            BigDecimal pos = ExchangeResponseSupport.parseDecimal(row.get("pos"), "pos");
+            if (pos.signum() == 0) {
+                continue;
+            }
+            String posSide = String.valueOf(row.get("posSide")).toLowerCase(Locale.ROOT);
+            // net mode reports the direction through the sign of pos
+            boolean isShort = "short".equals(posSide) || ("net".equals(posSide) && pos.signum() < 0);
+            positions.add(new OpenPosition(
+                String.valueOf(row.get("instId")),
+                isShort ? "SHORT" : "LONG",
+                ExchangeResponseSupport.parseDecimal(row.get("lever"), "lever"),
+                pos.abs(),
+                ExchangeResponseSupport.parseDecimal(row.get("avgPx"), "avgPx"),
+                ExchangeResponseSupport.parseDecimal(row.get("markPx"), "markPx"),
+                ExchangeResponseSupport.parseDecimal(row.get("liqPx"), "liqPx"),
+                ExchangeResponseSupport.parseDecimal(row.get("upl"), "upl")));
+        }
+        return ExchangeResponseSupport.overview(holdings, positions, total);
+    }
+
     @Override
     public KeyPermissions verifyKeyPermissions(ExchangeCredentials credentials) {
         List<Map<String, Object>> data = signedGet(CONFIG_PATH, "", credentials);

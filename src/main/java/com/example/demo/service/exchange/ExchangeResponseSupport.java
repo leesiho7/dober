@@ -43,6 +43,15 @@ final class ExchangeResponseSupport {
         }
     }
 
+    /** Builds the overview with holdings sorted by USD value, largest first. */
+    static ExchangeClient.AssetOverview overview(
+        List<ExchangeClient.AssetHolding> holdings, List<ExchangeClient.OpenPosition> positions, BigDecimal totalUsd) {
+        List<ExchangeClient.AssetHolding> sorted = holdings.stream()
+            .sorted((a, b) -> b.usdValue().compareTo(a.usdValue()))
+            .toList();
+        return new ExchangeClient.AssetOverview(sorted, List.copyOf(positions), totalUsd);
+    }
+
     @SuppressWarnings("unchecked")
     static Map<String, Object> asMap(Object value, String context) {
         if (value instanceof Map<?, ?> map) {
